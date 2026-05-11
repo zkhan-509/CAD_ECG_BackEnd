@@ -1,0 +1,168 @@
+// CAD-server/prisma/schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────
+// ENUMS
+// These are fixed values a field can hold
+// ─────────────────────────────────────────
+
+enum UserRole {
+  DOCTOR
+  PATIENT
+}
+
+// ─────────────────────────────────────────
+// USERS TABLE
+// Stores every user — both doctors and patients
+// The "role" field tells us which type they are
+// ─────────────────────────────────────────
+
+model User {
+  id        String   @id @default(uuid())
+  name      String
+  email     String   @unique
+  password  String
+  role      UserRole @default(PATIENT)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  patient   Patient?
+  doctor    Doctor?
+
+  @@map("users")
+}
+
+// ─────────────────────────────────────────
+// PATIENTS TABLE
+// Extra info only for patient users
+// ─────────────────────────────────────────
+
+model Patient {
+  id          String    @id @default(uuid())
+  userId      String    @unique
+  dateOfBirth DateTime?
+  gender      String?
+  bloodGroup  String?
+  
+
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ecgUploads  ECGUpload[]
+  results     AnalysisResult[]
+
+  @@map("patients")
+}
+
+// ─────────────────────────────────────────
+// DOCTORS TABLE
+// Extra info only for doctor users
+// ─────────────────────────────────────────
+
+model Doctor {
+  id             String    @id @default(uuid())
+  userId         String    @unique
+  licenseNumber  String    @unique
+  specialization String
+  hospitalName   String?
+
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ecgUploads     ECGUpload[]
+  results        AnalysisResult[]
+
+  @@map("doctors")
+}
+
+// ─────────────────────────────────────────
+// ECG UPLOADS TABLE
+// Stores info about each uploaded ECG file
+// ─────────────────────────────────────────
+
+model ECGUpload {
+  id           String    @id @default(uuid())
+  patientId    String
+  doctorId     String?
+  fileName     String
+  fileSize     Int
+  fileType     String
+  filePath     String
+  samplingRate Int?
+  duration     Float?
+  status       String    @default("PENDING")
+  uploadDate   DateTime  @default(now())
+
+  patient      Patient        @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctor       Doctor?        @relation(fields: [doctorId], references: [id])
+  result       AnalysisResult?
+
+  @@map("ecg_uploads")
+}
+
+// ─────────────────────────────────────────
+// ANALYSIS RESULTS TABLE
+// Stores what the ML model returned
+// ─────────────────────────────────────────
+
+model AnalysisResult {
+  id              String   @id @default(uuid())
+  ecgUploadId     String   @unique
+  patientId       String
+  doctorId        String?
+  isCADDetected   Boolean
+  confidenceScore Float
+  stDepression    String?
+  tWaveInversion  String?
+  qrsDuration     String?
+  heartRate       Float?
+  modelVersion    String?
+  analysisTime    Float?
+  analysisDate    DateTime @default(now())
+
+  ecgUpload    ECGUpload @relation(fields: [ecgUploadId], references: [id], onDelete: Cascade)
+  patient      Patient   @relation(fields: [patientId], references: [id])
+  doctor       Doctor?   @relation(fields: [doctorId], references: [id])
+  report       Report?
+
+  @@map("analysis_results")
+}
+
+// ─────────────────────────────────────────
+// REPORTS TABLE
+// Full medical report after analysis
+// ─────────────────────────────────────────
+
+model Report {
+  id               String   @id @default(uuid())
+  analysisResultId String   @unique
+  patientInfo      String
+  ecgParameters    String
+  recommendations  String
+  generatedDate    DateTime @default(now())
+
+  analysisResult   AnalysisResult @relation(fields: [analysisResultId], references: [id], onDelete: Cascade)
+
+  @@map("reports")
+}
+
+// ─────────────────────────────────────────
+// PASSWORD RESET TOKENS TABLE
+// Used for forgot password feature
+// ─────────────────────────────────────────
+
+model PasswordResetToken {
+  id        String   @id @default(uuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@map("password_reset_tokens")
+}
